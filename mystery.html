@@ -151,7 +151,6 @@ function invView(){const st=Stage(),log=h('div',{class:'log'}),nmE=h('div',{clas
   const l=lines[li++];nmE.textContent=l.who||'';tw&&tw.stop();tw=type(txE,l.text);st.hl(l.who&&NPC[l.who]?l.who:null);l.hook&&l.hook()}
  sbox.onclick=()=>{if(!tw.done)tw.finish();else step()};
  function play(ls,done){ls.forEach(l=>{if(!l.who)sys(l.text)});lines=[];ls.forEach(l=>{const c=chunks(l.text);c.forEach((t,i)=>lines.push({who:l.who,text:t,hook:i===c.length-1?l.hook:null}))});li=0;cb=done;playing=true;sbox.style.display='';log.style.display='none';step()}
- function chunks(who,t){return[say(who,t)]}
  function reply(ls,n,r){if(!r){ls.push(say(n.name,n.defaultLine));return}ls.push(say(n.name,r.text));const e0=S.ev.length,s0=S.st.length,note=applyReply(r),ge=S.ev.length>e0,gs=S.st.length>s0;
   const hook=()=>{ge&&Snd.sfx('sfx_evidence.wav');gs&&Snd.sfx('sfx_statement.wav')};if(note)ls.push(sy(note,hook));else if(ge||gs)ls[ls.length-1].hook=hook}
  const npcRow=h('div',{class:'row'});
