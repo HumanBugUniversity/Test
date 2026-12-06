@@ -40,6 +40,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 G,"Malgun Goth
 .title{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background-size:cover;background-position:center;text-align:center;box-shadow:inset 0 0 0 100vmax rgba(0,0,0,.35)}
 .title h1{margin:0;font-size:clamp(30px,8vw,52px);text-shadow:0 2px 8px #000}.title p{margin:0 0 30px;color:var(--gd);font-size:20px;text-shadow:0 2px 6px #000}
 #mute{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:6px;z-index:30;min-height:38px;padding:4px 10px}
+.box.fix{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:964px;margin:0 auto;z-index:15;box-shadow:0 0 0 2px rgba(0,0,0,.5)}
 .pg{display:block;text-align:center;color:#9d958a;font-size:13px}
 </style></head><body>
 <button class="b" id="mute" aria-label="소리">🔊</button>
@@ -108,8 +109,8 @@ function brk(s,max,out){while(s.length>max){const n=Math.ceil(s.length/max),tg=M
 function chunks(text,max=80){const t=(text||'').trim();if(t.length<=max)return[t];const pc=[];splitSent(t).forEach(x=>brk(x,max,pc));const out=[];let cur='';for(const p of pc){if(cur&&cur.length+1+p.length>max){out.push(cur);cur=''}cur+=(cur?' ':'')+p}if(cur)out.push(cur);return out}
 function fmt(text){const o=[];(text||'').split('\n').forEach(p=>{p=p.trim();if(!p)return;splitSent(p).forEach(s=>{if(s.length<=40){o.push(s);return}let cur='';for(let i=0;i<s.length;i++){cur+=s[i];if(s[i]===','&&s[i+1]===' '&&cur.length>=14&&s.length-i-1>=7){o.push(cur.trim());cur=''}}if(cur.trim())o.push(cur.trim())})});return o.join('\n')}
 /* ---------- 공용 UI ---------- */
-function type(el,text){let n=0;const o={done:false,stop(){clearInterval(t);o.done=true},finish(){o.stop();el.textContent=text}};el.textContent='';
- const t=setInterval(()=>{el.textContent=text.slice(0,++n);if(n>=text.length)o.stop()},24);if(!text)o.stop();return o}
+function type(el,text,cb){let n=0;const o={done:false,stop(){clearInterval(t);o.done=true},finish(){o.stop();el.textContent=text;cb&&cb()}};el.textContent='';
+ const t=setInterval(()=>{el.textContent=text.slice(0,++n);if(n>=text.length){o.stop();cb&&cb()}},24);if(!text){o.stop();cb&&cb()}return o}
 function sheet(title,...c){const o=h('div',{class:'ov',onclick:e=>e.target===o&&o.remove()},h('div',{class:'sh'},h('div',{class:'shh'},h('b',{},title),h('button',{class:'b',onclick:()=>o.remove()},'닫기')),...c));document.body.append(o);return o}
 function ask(msg,yes){const o=sheet('확인',h('p',{},msg),h('div',{class:'row c'},h('button',{class:'b',onclick:()=>{o.remove();yes()}},'예'),h('button',{class:'b',onclick:()=>o.remove()},'아니오')))}
 function Stage(){const el=h('div',{class:'stage'}),bs=[h('img',{class:'bgi on'}),h('img',{class:'bgi'})],chars=h('div',{class:'chars'}),cov=h('div',{class:'chars'}),dm=h('div',{class:'dm'});
@@ -142,30 +143,32 @@ function evSheet(cb){const det=h('div',{class:'det'},cb?'제시할 증거를 고
  const ov=sheet('증거 노트',...(S.ev.length?S.ev.map(id=>{const e=EV[id];return h('div',{class:'it',onclick:()=>{if(cb){ov.remove();cb(e)}else det.replaceChildren(h('b',{},e.name),'\n'+e.desc,...e.companionNotes.map(n=>'\n'+n[0]+': '+n[1]))}},e.name)}):[h('div',{class:'det'},'아직 얻은 증거가 없다.')]),det)}
 function stSheet(){sheet('증언 수첩',...(S.st.length?S.st.map(id=>h('div',{class:'it'},h('b',{},ST[id].speaker),'\n'+fmt(ST[id].text))):[h('div',{class:'det'},'아직 기록된 증언이 없습니다.')]))}
 /* ---------- 현장 조사 ---------- */
-function invView(){const st=Stage(),log=h('div',{class:'log'}),nmE=h('div',{class:'nm'}),txE=h('div',{class:'tx'}),sbox=h('div',{class:'box'},nmE,txE),acts=h('div',{class:'row'}),spotsEl=h('div',{class:'row'}),ttl=h('div',{class:'ttl'});
+function invView(){const st=Stage(),log=h('div',{class:'log'}),nmE=h('div',{class:'nm'}),txE=h('div',{class:'tx'}),hint=h('span',{class:'det'}),sbox=h('div',{class:'box fix'},nmE,txE,h('div',{class:'top'},hint,h('button',{class:'b',onclick:e=>{e.stopPropagation();li=lines.length;step()}},'건너뛰기 ▶▶'))),acts=h('div',{class:'row'}),spotsEl=h('div',{class:'row'}),ttl=h('div',{class:'ttl'});
  sbox.style.display='none';let playing=false,tw=null,lines=[],li=0,cb=null;
  const sys=t=>{inv.log.push(t);log.append(msg('시스템',t));log.scrollTop=log.scrollHeight};
  inv.log.forEach(t=>log.append(msg('시스템',t)));
  const say=(who,text)=>({who,text}),sy=(text,hook)=>({text,hook});
- function step(){if(li>=lines.length){playing=false;sbox.style.display='none';log.style.display='';st.hl(inv.npc?inv.npc.name:null);const c=cb;cb=null;c&&c();return}
-  const l=lines[li++];nmE.textContent=l.who||'';tw&&tw.stop();tw=type(txE,l.text);st.hl(l.who&&NPC[l.who]?l.who:null);l.hook&&l.hook()}
+ function step(){try{step0()}catch(e){console.error(e);playing=false;cb=null;sbox.style.display='none';log.style.display='';acts.style.opacity=spotsEl.style.opacity=1}}
+ function step0(){if(li>=lines.length){playing=false;sbox.style.display='none';log.style.display='';acts.style.opacity=spotsEl.style.opacity=1;st.hl(inv.npc?inv.npc.name:null);const c=cb;cb=null;c&&c();return}
+  const l=lines[li++];nmE.textContent=l.who||'';hint.textContent='';tw&&tw.stop();tw=type(txE,l.text,()=>{hint.textContent=li>=lines.length?'▼ 눌러서 닫기':'▼ 눌러서 계속'});st.hl(l.who&&NPC[l.who]?l.who:null);l.hook&&l.hook()}
  sbox.onclick=()=>{if(!tw.done)tw.finish();else step()};
- function play(ls,done){ls.forEach(l=>{if(!l.who)sys(l.text)});lines=[];ls.forEach(l=>{const c=chunks(l.text);c.forEach((t,i)=>lines.push({who:l.who,text:t,hook:i===c.length-1?l.hook:null}))});li=0;cb=done;playing=true;sbox.style.display='';log.style.display='none';step()}
+ function play(ls,done){ls.forEach(l=>{if(!l.who)sys(l.text)});lines=[];ls.forEach(l=>{const c=chunks(l.text);c.forEach((t,i)=>lines.push({who:l.who,text:t,hook:i===c.length-1?l.hook:null}))});li=0;cb=done;playing=true;acts.style.opacity=spotsEl.style.opacity=.4;sbox.style.display='';log.style.display='none';step()}
  function reply(ls,n,r){if(!r){ls.push(say(n.name,n.defaultLine));return}ls.push(say(n.name,r.text));const e0=S.ev.length,s0=S.st.length,note=applyReply(r),ge=S.ev.length>e0,gs=S.st.length>s0;
   const hook=()=>{ge&&Snd.sfx('sfx_evidence.wav');gs&&Snd.sfx('sfx_statement.wav')};if(note)ls.push(sy(note,hook));else if(ge||gs)ls[ls.length-1].hook=hook}
  const npcRow=h('div',{class:'row'});
  function renderNpcs(){npcRow.replaceChildren(...ROOM[inv.room].npcs.map(n=>h('button',{class:'b'+(inv.npc&&inv.npc.name===n.name?' on':''),onclick:()=>selectNpc(NPC[n.name])},'💬 '+n.name)))}
+ function busy(){if(playing){sbox.click();return true}return false}
  function stopTalk(){inv.npc=null;st.hl(null);renderActs()}
  function renderActs(){renderNpcs();const n=inv.npc;spotsEl.style.display=n?'none':'';if(!n){acts.replaceChildren(h('span',{class:'det'},'인물을 누르면 대화할 수 있다.'));return}
   const sel=h('select',{class:'b'},...NPCS.filter(x=>x.name!==n.name).map(x=>h('option',{},x.name)));
   acts.replaceChildren(h('b',{class:'ttl'},'대화 중: '+n.name),
-   h('button',{class:'b',onclick:()=>{if(playing)return;const ls=[];reply(ls,n,n.replies.talk);play(ls)}},'말 걸기'),
-   h('button',{class:'b',onclick:()=>{if(playing)return;evSheet(e=>{const ls=[say('조수','이걸 보세요. ('+e.name+')')];reply(ls,n,n.replies['ev:'+e.id]);play(ls)})}},'증거 제시'),
-   sel,h('button',{class:'b',onclick:()=>{if(playing)return;const o=sel.value,ls=[say('조수',o+'와(과)는 어떤 관계죠?')];reply(ls,n,n.replies['npc:'+o]);play(ls)}},'관계 묻기'),
+   h('button',{class:'b',onclick:()=>{if(busy())return;const ls=[];reply(ls,n,n.replies.talk);play(ls)}},'말 걸기'),
+   h('button',{class:'b',onclick:()=>{if(busy())return;evSheet(e=>{const ls=[say('조수','이걸 보세요. ('+e.name+')')];reply(ls,n,n.replies['ev:'+e.id]);play(ls)})}},'증거 제시'),
+   sel,h('button',{class:'b',onclick:()=>{if(busy())return;const o=sel.value,ls=[say('조수',o+'와(과)는 어떤 관계죠?')];reply(ls,n,n.replies['npc:'+o]);play(ls)}},'관계 묻기'),
    h('button',{class:'b',onclick:stopTalk},'대화 종료'))}
- function selectNpc(n){if(playing)return;const ch=inv.npc!==n;inv.npc=n;st.hl(n.name);renderActs();if(ch)sys(n.name+'와(과) 대화를 시작했다.')}
+ function selectNpc(n){if(busy())return;const ch=inv.npc!==n;inv.npc=n;st.hl(n.name);renderActs();if(ch)sys(n.name+'와(과) 대화를 시작했다.')}
  function markSpots(){const r=ROOM[inv.room];spotsEl.replaceChildren(...(r.spots.length?r.spots.map(s=>{const lk=locked(s);
-   return h('button',{class:'b',disabled:lk?'':null,onclick:()=>{if(playing)return;stopTalk();const ls=[];
+   return h('button',{class:'b',disabled:lk?'':null,onclick:()=>{if(busy())return;stopTalk();const ls=[];
     if(locked(s)){Snd.sfx('sfx_fail.wav');ls.push(sy(s.name+' - '+LOCK))}
     else{ls.push(sy(s.name+' - '+s.description));const f=search(s);ls.push(sy(f.msg,()=>{f.ok&&Snd.sfx('sfx_evidence.wav');markSpots()}));if(f.ok)EV[s.evidenceId].companionNotes.forEach(n=>ls.push(say(n[0],n[1])))}
     play(ls,markSpots)}},(lk?'[잠김] ':has(s.evidenceId)?'✔ ':'')+s.name)}):[h('span',{class:'det'},'이곳에는 조사할 지점이 없다. 지도에서 다른 방으로 이동해 보자.')]));
@@ -174,12 +177,12 @@ function invView(){const st=Stage(),log=h('div',{class:'log'}),nmE=h('div',{clas
   st.cast(r.npcs.map((n,i)=>{const p=r.places[n.name],k=r.npcs.length;const sf=A[n.standing]?n.standing:n.portrait;return p?{f:sf,name:n.name,x:p[0]/d[0]*100,y:(1-p[1]/d[1])*100,h:p[2]/d[1]*100,click:()=>selectNpc(NPC[n.name])}:{f:sf,name:n.name,x:(i+1)/(k+1)*100,y:0,h:78,click:()=>selectNpc(NPC[n.name])}}));
   st.covers(r.covers,r.bg);stopTalk();ttl.textContent='현재 위치: '+r.name;markSpots();
   if(logMove&&ch){Snd.sfx('sfx_move.wav');sys('['+r.name+'] '+r.description)}}
- function move(r,logMove){if(playing)return;if(logMove&&inv.room!==r.id&&inv.room==='study'&&!inv.seen){inv.seen=true;
+ function move(r,logMove){if(busy())return;if(logMove&&inv.room!==r.id&&inv.room==='study'&&!inv.seen){inv.seen=true;
    const A_=G.ARTHUR.name,D_=G.DETECTIVE.name;sys('서재를 나서기 전, 아서와 짧은 대화를 나누었다.');
    play([say(A_,'서재 안은 좀 살펴봤나? 하인츠가... 왜 이런 꼴을 당한 건지 도무지 믿기지가 않는군.'),say(D_,'진정하시오. 여러 흔적을 보니 단순한 사고는 아니니. 저택에 있는 사람들의 이야기도 차례로 들어 봐야겠소.'),say(A_,'알겠네. 나는 서재에 남아 있겠네. 다른 사람들은 응접실이나 주방, 정원 창고 쪽에 있을 걸세. 편히 물어보게.'),say(D_,'좋아, 조수 군. 그럼 저택 곳곳을 돌며 단서와 증언을 모아 보세나!')],()=>enter(r,true));return}
   enter(r,logMove)}
  function mapSheet(){const o=sheet('저택 지도',h('div',{class:'row'},...G.ROOMS.map(r=>h('button',{class:'b'+(r.id===inv.room?' on':''),onclick:()=>{o.remove();move(r,true)}},(r.id===inv.room?'▶ ':'')+r.name+(r.npcs.length?'\n('+r.npcs.map(n=>n.name).join('·')+')':'')))))}
- function brain(){if(playing)return;
+ function brain(){if(busy())return;
   if(canBrain()){ask('모은 증거와 증언을 바탕으로 사건을 정리해 볼까?',()=>go(2));return}
   const hint=missHint();if(!hint){const w=missSpk();sys('아직 들어야 할 이야기가 남았다.'+(w?' (아직 이야기를 듣지 못한 사람: '+w+')':''));if(w)play([say(G.DETECTIVE.name,'이 사건의 출발점은 사람들의 증언이네. '+w+'이(가) 있는 방으로 이동해서 이야기를 들어 보게.')]);return}
   sys('아직 핵심 증거가 부족하다. 다른 방도 돌아다니며 조사해 보자.');play([say(G.DETECTIVE.name,hint)])}
@@ -214,7 +217,7 @@ function debView(){const st=Stage(),log=h('div',{class:'log'}),stBox=h('div',{cl
    h('button',{class:'b',onclick:()=>{if(sel.size!==2)post('시스템','연결할 증언 2개를 선택하세요.');else{const[a,b]=[...sel];report(link(ST[a],ST[b]))}}},'증언 연결'),acc));
  refresh();if(!deb.log.length)post('시스템','용의자들이 응접실에 모였다. 모순을 찾아 진실을 끌어내자.')}
 /* ---------- 타이틀 / 흐름 ---------- */
-function titleView(){app.replaceChildren(h('div',{class:'title',style:`background-image:url(${img('bg_title.png')})`},h('h1',{},'저택 밀실 살인사건'),h('p',{},'- 닫힌 서재의 진실 -'),
+function titleView(){app.replaceChildren(h('div',{class:'title',style:`background-image:url(${img('bg_title.png')})`},h('h1',{},'저택 밀실 살인사건'),h('p',{},'- 닫힌 서재의 진실 -'),h('small',{style:'opacity:.6'},'build 1206-1331'),
  h('button',{class:'b big',onclick:()=>{Snd.sfx('sfx_click.wav');reset();go(0)}},'게임 시작'),
  h('button',{class:'b',onclick:()=>sheet('크레딧',h('div',{class:'tx'},D.CREDITS))},'크레딧')))}
 function go(p){Snd.phase(p);scrollTo(0,0);
